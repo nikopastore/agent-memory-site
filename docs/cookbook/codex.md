@@ -1,17 +1,12 @@
-# Codex CLI (MCP)
+# Codex over stdio
 
-```bash
-codex mcp add agent-memory --command "npx" --args "-y agent-memory-site mcp --site ./site"
+First build the local source and the site as shown in the [agent guide](../agents.md). Use absolute paths. For example:
+
+```sh
+codex mcp add agent-memory -- node /absolute/repo/dist/cli/index.js mcp --site /absolute/site --recall-only
+codex mcp list
 ```
 
-Codex inlines whatever your vault has under `MEMORY.md` plus `AGENTS.md` automatically (run `agent-memory emit --target agents.md` once to keep it fresh), AND can call `search_memory` mid-conversation for deeper retrieval.
+Ask the agent to call `recall_memory` for one concrete question and cite a chunk ID and content hash. Attaching a server is different from loading every vault file into the prompt. The [Codex MCP configuration reference](https://learn.chatgpt.com/docs/extend/mcp?surface=cli) covers command syntax and scope.
 
-## Memory file fan-out
-
-If you'd rather skip the MCP server and just give Codex an opinionated context dump on launch:
-
-```bash
-npx agent-memory-site emit --target agents.md --source ./memory --out .
-```
-
-That writes `AGENTS.md` at the project root. Codex picks it up automatically on next launch.
+For project instructions rather than retrieval, export only trusted notes to a staging directory with `emit --target agents.md --trust-instructions`. Review and merge by hand; do not overwrite an existing project policy.

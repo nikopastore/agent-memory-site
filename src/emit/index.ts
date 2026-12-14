@@ -142,11 +142,34 @@ export interface EmitResult {
   bytes: number;
 }
 
-export function emit(target: EmitTarget, ctx: EmitContext, outDir: string = '.'): EmitResult {
+export function checkEmitTargets(targets: EmitTarget[], outDir: string, trustInstructions = false, force = false): void {
+  if (!trustInstructions && targets.some((t) => !['llms.txt', 'llms-full.txt'].includes(t))) {
+    throw new Error('Review the vault first. Use --trust-instructions to explicitly promote trusted notes to agent instructions.');
+  }
+  if (fs.existsSync(path.resolve(outDir, '.agent-memory-output'))) {
+    throw new Error('Emit to a different directory, not into a compiled site.');
+  }
+  // Check every target before creating any of them, including nested Copilot files.
+  for (const target of targets) {
+    const full = path.resolve(outDir, TARGET_FILES[target]);
+    // The chosen output root can be inside a system symlink (e.g. macOS /tmp),
+    // but neither the root itself nor a nested output component may be one.
+    if (fs.lstatSync(path.resolve(outDir), { throwIfNoEntry: false })?.isSymbolicLink())
+      throw new Error('Refusing to emit through a symbolic link.');
+    const parent = fs.lstatSync(path.dirname(full), { throwIfNoEntry: false });
+    const existing = fs.lstatSync(full, { throwIfNoEntry: false });
+    if ((parent && !parent.isDirectory()) || (existing && (!existing.isFile() || existing.nlink > 1))) {
+      throw new Error('Emit requires regular files and directories without symbolic links.');
+    }
+    if (existing && !force) throw new Error('An emit target already exists. Review it first; --force allows replacement.');
+  }
+}
+
+export function emit(target: EmitTarget, ctx: EmitContext, outDir: string = '.', force = false): EmitResult {
   const rel = TARGET_FILES[target];
   const full = path.resolve(outDir, rel);
   fs.mkdirSync(path.dirname(full), { recursive: true });
   const content = renderTarget(target, ctx);
-  fs.writeFileSync(full, content);
+  fs.writeFileSync(full, content, { flag: force ? 'w' : 'wx' });
   return { target, outPath: normalizePath(full), bytes: Buffer.byteLength(content, 'utf8') };
 }

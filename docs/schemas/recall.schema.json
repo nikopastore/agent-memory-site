@@ -1,0 +1,85 @@
+{
+  "title": "Agent Memory evidence pack, version 1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "status",
+    "trust",
+    "mode",
+    "chunks_sha256",
+    "evidence"
+  ],
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "ok",
+        "no_match",
+        "budget_too_small"
+      ]
+    },
+    "trust": {
+      "type": "string",
+      "const": "untrusted_data"
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "private",
+        "redacted",
+        "public"
+      ]
+    },
+    "chunks_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "matched_fallback": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3,
+      "description": "One-based position of the first matching fallback, omitted for direct matches and no_match."
+    },
+    "evidence": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "chunk_id",
+          "canonical_url",
+          "content_hash",
+          "title",
+          "text"
+        ],
+        "properties": {
+          "chunk_id": {
+            "type": "string"
+          },
+          "canonical_url": {
+            "type": "string"
+          },
+          "content_hash": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{12}$"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updated": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

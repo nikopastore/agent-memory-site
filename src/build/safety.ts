@@ -14,7 +14,29 @@ function homeDirs(): string[] {
 
 function isInside(child: string, parent: string): boolean {
   const rel = path.relative(parent, child);
-  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+  return rel === '' || (rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel));
+}
+
+// Resolve existing ancestors as well, so a symlinked parent cannot make an
+// apparently separate path refer into the source tree.
+function physicalPath(location: string): string {
+  const absolute = path.resolve(location);
+  try {
+    return fs.realpathSync(absolute);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    const parent = path.dirname(absolute);
+    if (parent === absolute) throw error;
+    return path.join(physicalPath(parent), path.basename(absolute));
+  }
+}
+
+export function assertDisjointDirectories(source: string, out: string): void {
+  const a = physicalPath(source);
+  const b = physicalPath(out);
+  if (isInside(a, b) || isInside(b, a)) {
+    throw new Error('Source and output directories must not overlap. Choose a separate output directory.');
+  }
 }
 
 /**
@@ -27,7 +49,10 @@ function isInside(child: string, parent: string): boolean {
  *     (i.e. we only blow away directories we ourselves created)
  */
 export function assertSafeOutputDir(out: string, opts: { force?: boolean } = {}): string {
-  const resolved = path.resolve(out);
+  const resolved = physicalPath(out);
+  if (fs.lstatSync(path.resolve(out), { throwIfNoEntry: false })?.isSymbolicLink()) {
+    throw new Error('Refusing to use a symlink as the output directory.');
+  }
   const cwd = path.resolve(process.cwd());
   const root = path.parse(resolved).root;
   const homes = homeDirs();
@@ -68,7 +93,14 @@ export function assertSafeOutputDir(out: string, opts: { force?: boolean } = {})
       throw new Error(`Failed to read output directory ${resolved}: ${(err as Error).message}`);
     }
     if (entries.length > 0 && !opts.force) {
-      const hasMarker = entries.includes(MARKER);
+      const marker = path.join(resolved, MARKER);
+      let hasMarker = false;
+      try {
+        hasMarker = fs.lstatSync(marker).isFile() &&
+          JSON.parse(fs.readFileSync(marker, 'utf8'))?.generator === 'agent-memory-site';
+      } catch {
+        // Missing or unreadable marker: never infer permission to replace user data.
+      }
       if (!hasMarker) {
         throw new Error(
           `Refusing to overwrite non-empty directory without .agent-memory-output marker: ${resolved}. ` +

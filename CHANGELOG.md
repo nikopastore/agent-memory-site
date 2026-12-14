@@ -3,6 +3,21 @@
 All notable changes to **agent-memory-site** are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/).
 
+## Unreleased
+
+- Package preview: `0.4.0-rc.1`. Try `agent-memory demo` after local installation. CI now installs and exercises the actual tarball.
+- Add opt-in, ordered query rewrites, private UTF-8 receipt saving and on-server verification with `verify_memory`. The new `--evidence-only` policy permits recall and verification without raw browsing. Existing `--recall-only` stays a one-tool policy.
+- Add byte-bounded, current-only `recall` and `recall_memory`, receipt verification, a local stdio example, a correction demo and a labeled regression benchmark.
+- Fix npm symlink dispatch, live MCP rebuild refresh, heading collisions, fenced examples and inline code fidelity.
+- Harden projection, public-only publication checks, YAML-only parsing and output safety.
+
+### Migration from 0.3.1
+
+1. Rebuild all sites before reconnecting MCP: the new reader requires the manifest's `chunks_sha256`. Use one site directory per audience. Private builds include sensitive notes.
+2. Only plain YAML mappings are supported. Builds stop on parse errors instead of silently writing a partial site. Run `validate` and fix invalid files first. Do not overlap the source vault and output directory.
+3. Public and redacted `source_path` now uses the compiled site URL, not a source filesystem path. Slug collisions use a relative-path digest; check old references and expect some IDs or content hashes to change.
+4. `emit` requires `--trust-instructions` for instruction targets and `--force` to replace existing files. Export to staging and review before use. Run `publish-check` after a fresh public build only.
+
 ## [0.3.1] - 2026-05-25
 
 ### Fixed

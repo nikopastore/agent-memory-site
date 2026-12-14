@@ -1,5 +1,6 @@
 import type { Note } from './types.js';
 import { slugify } from './ingest/markdown.js';
+import { includeNote } from './build/privacy.js';
 
 const secretPatterns = [
   /\bsk-[A-Za-z0-9_-]{20,}\b/,
@@ -7,6 +8,7 @@ const secretPatterns = [
   /\bgithub_pat_[A-Za-z0-9_]{20,}\b/,
   /\bAKIA[0-9A-Z]{16}\b/,
   /\bxox[baprs]-[A-Za-z0-9-]{20,}\b/,
+  /\beyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\b/,
   /\b(?:api[_-]?key|secret|token|password)\s*[:=]\s*['"]?[^'"\s]{12,}/i,
   /-----BEGIN (?:RSA |OPENSSH |DSA |EC |PGP )?PRIVATE KEY-----/,
 ];
@@ -48,8 +50,8 @@ export function validateNotes(notes: Note[]): ValidationIssue[] {
     if (n.meta?.visibility === 'public') {
       for (const l of n.links) {
         const target = findTarget(l);
-        if (target && target.meta?.visibility && target.meta.visibility !== 'public') {
-          issues.push({ severity: 'error', file: n.relPath, code: 'public-links-private', message: `public note links to ${target.meta.visibility} note "${target.title}"` });
+        if (target && !includeNote(target, 'public')) {
+          issues.push({ severity: 'error', file: n.relPath, code: 'public-links-private', message: 'public note links to a note excluded from public builds' });
         }
       }
     }

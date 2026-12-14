@@ -1,6 +1,6 @@
 # Cookbook
 
-Wiring recipes for the common agent + RAG stacks. Each recipe is short (≤ 50 lines), uses one build (`agent-memory build --source ./memory --out ./site`), and ships verbatim into a fresh project.
+Start with the [evidence contract](../agents.md). The stdio recipes use the local preview. Other recipes illustrate optional external integrations, not tested provider integrations. Review the privacy implications before sending any part of a vault elsewhere.
 
 | Recipe | When to use it |
 |---|---|
@@ -14,8 +14,4 @@ Wiring recipes for the common agent + RAG stacks. Each recipe is short (≤ 50 l
 | [OpenAI Memory tool](openai-memory.md) | Seed an OpenAI Assistant's memory with vault chunks. |
 | [GitHub Action](github-action.md) | Build and deploy your vault on every push, with provenance. |
 
-All recipes assume your vault is at `./memory/` and you have run:
-
-```bash
-npx agent-memory-site build --source ./memory --out ./site --mode public
-```
+For this source preview, build the bundled public fixtures with `npm run build:demo`. Use separate, reviewed outputs for any new audience.

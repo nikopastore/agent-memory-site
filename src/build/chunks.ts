@@ -38,7 +38,19 @@ function splitSections(body: string): RawSection[] {
     const text = current.buf.join('\n').trim();
     if (text || current.heading) sections.push({ heading: current.heading, level: current.level, text });
   };
+  let fence = '';
   for (const line of lines) {
+    // A heading-looking comment inside a fenced example is not a section.
+    if (fence) {
+      const marker = line.trim();
+      if (marker.length >= fence.length && [...marker].every((ch) => ch === fence[0])) fence = '';
+      continue;
+    }
+    const opening = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+    if (opening) {
+      fence = opening[1];
+      continue;
+    }
     const m = /^(#{1,6})\s+(.+?)\s*$/.exec(line);
     if (m) {
       flush();
@@ -53,10 +65,10 @@ function splitSections(body: string): RawSection[] {
 
 function cleanText(raw: string): string {
   return raw
-    .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/`[^`]+`/g, ' ')
-    .replace(/!?\[[^\]]*\]\([^)]*\)/g, ' ')
-    .replace(/[*_>]/g, ' ')
+    // Preserve literal operators and globs inside code spans. Removing every
+    // '>' or '*' indiscriminately can reverse an engineering decision.
+    .replace(/`([^`]+)`|!?\[([^\]]*)\]\([^)]*\)|^\s*>+\s?|\*+|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])/gmu,
+      (_match, code, link) => code ?? link ?? ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -76,7 +88,7 @@ function forceSplit(text: string): string[] {
   if (buf.trim()) parts.push(buf.trim());
   // last-resort hard split
   return parts.flatMap((p) =>
-    p.length <= MAX_CHARS ? [p] : (p.match(new RegExp(`.{1,${MAX_CHARS}}`, 'g')) || []).map((x) => x.trim()),
+    p.length <= MAX_CHARS ? [p] : (p.match(new RegExp(`.{1,${MAX_CHARS}}`, 'gu')) || []).map((x) => x.trim()),
   );
 }
 
@@ -95,6 +107,7 @@ export function chunkNote(note: Note): Chunk[] {
   const supersededBy = typeof note.meta?.superseded_by === 'string' ? note.meta.superseded_by : undefined;
 
   const seen = new Map<string, number>();
+  const issued = new Set<string>();
   const chunks: Chunk[] = [];
 
   for (const section of sections) {
@@ -121,9 +134,11 @@ export function chunkNote(note: Note): Chunk[] {
 
     for (const text of parts) {
       const baseSlug = sectionSlug;
-      const count = (seen.get(baseSlug) || 0) + 1;
+      let count = (seen.get(baseSlug) || 0) + 1;
+      let chunkSlug = count > 1 ? `${baseSlug}-${count}` : baseSlug;
+      while (issued.has(chunkSlug)) chunkSlug = `${baseSlug}-${++count}`;
       seen.set(baseSlug, count);
-      const chunkSlug = count > 1 ? `${baseSlug}-${count}` : baseSlug;
+      issued.add(chunkSlug);
       const contentHash = shortHash(text);
       chunks.push({
         chunk_id: `${note.id}#${chunkSlug}`,

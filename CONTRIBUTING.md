@@ -7,8 +7,10 @@ Thanks for helping improve Agent Memory Site.
 ```bash
 git clone https://github.com/nikopastore/agent-memory-site.git
 cd agent-memory-site
-npm install
+npm ci --ignore-scripts
 npm run ci
+npm run demo:recall
+npm run evaluate
 ```
 
 ## Development commands
@@ -27,6 +29,9 @@ npm run serve
 src/cli/        CLI commands
 src/ingest/     Markdown/frontmatter parsing
 src/build/      HTML, index, manifest, and chunk generation
+src/recall/     Snapshot reader, current evidence index and receipt verification
+src/mcp/        Stdio tool adapters
+benchmarks/     Labeled synthetic retrieval replay
 src/validate.ts Privacy and quality warnings
 docs/           User-facing documentation
 templates/      Starter note templates

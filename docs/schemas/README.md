@@ -6,20 +6,20 @@ Downstream consumers can pin to these schemas and validate the artifacts they re
 |---|---|
 | `chunks.jsonl` (one JSON object per line) | [`chunk.schema.json`](chunk.schema.json) |
 | `manifest.json` | [`manifest.schema.json`](manifest.schema.json) |
+| `recall` / `recall_memory` | [`recall.schema.json`](recall.schema.json) |
+| `verify` / `verify_memory` | [`verification.schema.json`](verification.schema.json) |
 
-The schemas are also published with the live demo site:
-
-- <https://nikopastore.github.io/agent-memory-site/schemas/chunk.schema.json>
-- <https://nikopastore.github.io/agent-memory-site/schemas/manifest.schema.json>
+Use these local files from the matching version. Rebuild older sites before using the snapshot reader.
 
 ## Validating
 
 Node + `ajv`:
 
 ```js
-import Ajv from 'ajv';
+import fs from 'node:fs';
+import Ajv from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
-import chunkSchema from 'agent-memory-site/docs/schemas/chunk.schema.json' assert { type: 'json' };
+const chunkSchema = JSON.parse(fs.readFileSync('docs/schemas/chunk.schema.json', 'utf8'));
 
 const ajv = new Ajv({ allErrors: true });
 addFormats(ajv);

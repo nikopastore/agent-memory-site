@@ -4,7 +4,7 @@
   "title": "agent-memory-site manifest",
   "description": "Note inventory for a built site. Emitted to manifest.json at the output root.",
   "type": "object",
-  "required": ["generator", "version", "generated_at", "mode", "title", "count", "chunks", "notes"],
+  "required": ["generator", "version", "generated_at", "mode", "title", "count", "chunks", "chunks_sha256", "notes"],
   "additionalProperties": false,
   "properties": {
     "generator": {
@@ -39,6 +39,7 @@
       "minimum": 0,
       "description": "Number of chunks in chunks.jsonl."
     },
+    "chunks_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$", "description": "SHA-256 of the complete chunks.jsonl file, including its trailing newline if present." },
     "notes": {
       "type": "array",
       "description": "One entry per visible note.",
@@ -50,8 +51,9 @@
           "id": { "type": "string", "description": "Slug-form note id." },
           "title": { "type": "string", "description": "Note title (already redacted in --mode redacted)." },
           "path": { "type": "string", "pattern": "^notes/[a-z0-9-]+\\.html$" },
+          "obsolete": { "type": "boolean", "description": "Retained for history, excluded from current recall." },
           "category": { "type": "string", "description": "First path segment of the source location (projects, decisions, ...)." },
-          "updated": { "type": "string", "format": "date-time" },
+          "updated": { "type": "string", "anyOf": [{ "format": "date" }, { "format": "date-time" }] },
           "content_hash": { "type": "string", "pattern": "^[0-9a-f]{8,64}$" },
           "source": {
             "type": "string",

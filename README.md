@@ -1,337 +1,120 @@
 # Agent Memory Site
 
-**Compile your Markdown vault into a portable agent memory. One build, every agent: Claude, Codex, Cursor, MCP, llms.txt.**
-
-> The Pandoc of agent memory — Markdown is the database, semantic HTML is the human interface, JSONL is the retrieval layer, MCP is the runtime.
+**Give your agent a memory it can cite. Check whether the answer is still current before you reuse it.**
 
 [![CI](https://github.com/nikopastore/agent-memory-site/actions/workflows/ci.yml/badge.svg)](https://github.com/nikopastore/agent-memory-site/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178c6.svg)](https://www.typescriptlang.org/)
 [![Node](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)](package.json)
 
-`agent-memory-site` is a local-first CLI that turns a directory of Markdown notes into:
+Write Markdown. Build a portable site. Query it from the terminal or an MCP client. No model key, vector database, or background account required for retrieval.
 
-1. A **private, browsable dashboard** with real client-side search.
-2. **Retrieval-ready JSONL chunks** with stable IDs, content hashes, and provenance — ready for any RAG pipeline.
-3. **A live MCP server** any agent can attach to (Claude Desktop, Claude Code, Codex CLI, Cursor, Continue, …).
-4. **All the agent-context files at once**: `AGENTS.md`, `CLAUDE.md`, `.cursorrules`, `copilot-instructions.md`, `llms.txt`, `llms-full.txt`, `/.well-known/agent-card.json`, plus `sitemap.xml` + `feed.xml`.
+## Watch a decision change
 
-No service to sign up for. No editor lock-in. No competing format. The vault is just Markdown.
+This is the **0.4.0-rc.1** preview. If you have the built tarball, run these commands in a new folder with Node 20+:
 
-![Dashboard preview](assets/screenshot-dashboard.png)
-
-## Architecture
-
-```mermaid
-flowchart LR
-    V[Markdown vault<br/>YAML frontmatter] --> P[parse + tokenize<br/>extractWikiLinks]
-    P --> F{privacy filter<br/>visibility · sensitivity}
-    F -->|excluded| R[redacted-link<br/>placeholders]
-    F -->|visible| C[chunkNote<br/>+ content_hash]
-    C --> H[/notes/*.html/]
-    C --> J[chunks.jsonl]
-    C --> S[search-index.json]
-    C --> M[manifest.json]
-    C --> L[llms.txt<br/>llms-full.txt<br/>AGENTS.md<br/>agent-card.json<br/>sitemap.xml<br/>feed.xml]
-    J --> MCP{{agent-memory mcp<br/>stdio server}}
-    MCP --> A1[Claude]
-    MCP --> A2[Codex]
-    MCP --> A3[Cursor]
-    MCP --> A4[any MCP client]
+```sh
+npm install --ignore-scripts ./agent-memory-site-0.4.0-rc.1.tgz
+npm exec --offline -- agent-memory demo
 ```
 
-One parse pass. One privacy pass. One emit pass. Every agent reads the same artifacts.
+Or run from this source checkout. The 0.3.1 CLI does **not** include `demo`, `recall` or `verify`.
 
-## The 90-second demo
-
-```bash
-npx agent-memory-site init ./memory
-npx agent-memory-site build --source ./memory --out ./site --mode private
-claude mcp add agent-memory "npx agent-memory-site mcp --site ./site"
+```sh
+npm ci --ignore-scripts
+npm run demo:recall
 ```
 
-Now Claude knows everything in your notes. Same bundle works for Codex (`codex mcp add ...`), Cursor (`.cursor/mcp.json`), and any other MCP client. Local-first, privacy-aware, no service to sign up for.
+The demo uses a temporary, synthetic vault. One decision is old, one is current, and a third is private. When the project changes, the old answer stops verifying:
 
-## Why it exists
+```text
+Atlas rollout region?
+  Start in Montréal.
+  launch#decision  ·  22fbc6ec2f61  ·  344 / 768 bytes
 
-Markdown is the best source format for humans and Git: easy to write, diff, review, and edit with AI. But every agent reads it differently. So you end up writing the same context three times — once for `AGENTS.md`, once for `CLAUDE.md`, once for `.cursorrules` — and your RAG pipeline still doesn't know about any of it.
+After the next build
+  verify → superseded
+  recall → Start in Lisbon.
+  revision#decision  ·  4e92c3ece937  ·  345 / 768 bytes
+```
 
-`agent-memory-site` solves the duplication. **One vault → one build → every agent reads the same thing.**
+[How recall works](docs/recall.md) · [Try the benchmark](docs/evaluation.md) · [Connect an agent](docs/agents.md) · [Upgrading from 0.3.1](CHANGELOG.md#unreleased)
 
-## What it does (and doesn't) compete with
+## Try it with your notes
 
-| Tool | What it does | What it's missing for agent memory |
-|---|---|---|
-| **[Quartz](https://quartz.jzhao.xyz/)**, **[Obsidian Digital Garden](https://github.com/oleeskild/obsidian-digital-garden)** | Publish a Markdown vault as a beautiful site **for humans** | No JSONL retrieval, no MCP, no privacy modes, no agent-context fan-out |
-| **Obsidian Publish**, **[Mintlify](https://mintlify.com/)** | Hosted SaaS publishing | Closed, paid; per-vault lock-in; not agent-portable |
-| **[Letta](https://docs.letta.com/) / [MemGPT](https://github.com/cpacker/MemGPT) / [Mem0](https://mem0.ai/)** | Agent memory frameworks with their own schemas | Heavyweight runtimes; format-locked; no human-readable export |
-| **[MCPVault](https://medium.com/@ai_transfer_lab/mcpvault-...)**, **[mcp-memory-service](https://github.com/doobidoo/mcp-memory-service)** | Live MCP server over a vault | Editor / computer must be running; not portable; can't hand off the bundle |
-| **agent-memory-site** | Compiles vault → HTML + JSONL + MCP + AGENTS.md + llms.txt | _is this thing_ |
+```sh
+# Run from the source checkout after the demo. Skip init if you already have a vault.
+node dist/cli/index.js init ./memory
+node dist/cli/index.js build --source ./memory --out ./site --mode private
+node dist/cli/index.js recall "semantic HTML" --site ./site --max-bytes 2048 --save answer.json
+node dist/cli/index.js verify answer.json --site ./site
+node dist/cli/index.js serve --out ./site
+```
 
-If you want **live editing in Obsidian piped into Claude**, use MCPVault. If you want **a single bundle you can ship, share, snapshot, and feed every agent**, use this.
+A successful receipt includes the complete compiled passage, a link to its note, its chunk ID, content hash, and the snapshot digest. An agent can do the same round trip with `recall_memory` and `verify_memory`. Keep `answer.json` private: verification does not erase earlier copies. Use a new filename for each saved receipt.
 
-## Use cases
+- **Own the source.** Markdown and YAML stay in your editor or Git. No hidden memory store.
+- **Control what ships.** Public builds require explicit public visibility. Private and redacted builds can both contain private notes.
+- **Handle corrections.** Mark an older note superseded, rebuild, then verify old citations. Missing, changed and retired evidence are distinct.
+- **Set a hard size limit.** The complete compact JSON fits your UTF-8 byte budget or reports why no passage was returned. This is not a tokenizer or a guarantee of truth.
 
-| Scenario | What this gives you |
+![Browsable dashboard for the bundled example vault](assets/screenshot-dashboard.png)
+
+## What is different?
+
+| If you want… | Start here |
 |---|---|
-| **AI agent handoff memory** | Every session ends with a handoff note in `handoffs/`. Next session, the agent reads them via MCP and picks up cleanly. |
-| **Team agent operating system** | One shared vault. Every agent (yours + your teammates') reads the same `chunks.jsonl`. No format drift. |
-| **Obsidian Publish alternative** | Publish your vault publicly without paying $10/mo, and pick up agent-context files for free. |
-| **Private team dashboard** | `--mode private` build, serve on the LAN or behind SSO. No SaaS. No telemetry. |
-| **Retrieval substrate for a custom agent** | Drop `chunks.jsonl` into LangChain / LlamaIndex / Mem0 / Letta. Each chunk carries `content_hash` so your embedding cache survives note edits to unrelated chunks. |
-| **Public sanitized project logs** | `--mode redacted` + per-note `redact:` deny-list. Push to GitHub Pages without leaking codenames. |
-| **Agent audit trail** | The HTML pages keep provenance. "Where did the agent get that answer?" → click through to the source note. |
-| **AI context portable across tools** | One build → AGENTS.md (Codex/Aider) + CLAUDE.md + .cursorrules + .github/copilot-instructions.md + llms.txt. Write once, every editor sees the same instructions. |
+| Local Markdown search with BM25 and optional model-assisted retrieval | [QMD](https://github.com/tobi/qmd) |
+| An agent that edits a Git-backed memory filesystem | [Letta MemFS](https://docs.letta.com/concepts/memfs) |
+| Automatic extraction and search with configurable model and storage providers | [Mem0](https://docs.mem0.ai/open-source/overview) |
+| A temporal knowledge graph with fact invalidation | [Graphiti](https://github.com/getzep/graphiti) |
+| A reviewable Markdown snapshot with a human site, explicit lifecycle rules and checkable citations | **Agent Memory Site** |
 
-## The bigger picture
+The built-in retriever is lexical. If a user's wording differs from your notes, your client can pass up to three alternate phrasings in the same call. For example, `agent-memory recall "train reservations" --fallback "rail booking" --site ./site`. It tries the alternative only if the original has no match. This is not automatic semantic search or contradiction detection. You can also feed `chunks.jsonl` into a different retriever. [Compare direct and assisted results.](docs/evaluation.md)
 
-AI agents are starting to accumulate durable memory. Most of it is trapped in messy Markdown files, Obsidian vaults, chat exports, and hidden local folders. That memory is hard to inspect, hard to share safely, hard to audit, hard to turn into retrieval, and hard to hand off between tools.
+## Connect an agent
 
-`agent-memory-site` is the **compile step** between that mess and your agents. Markdown stays the source of truth — humans and AI both write it fluently — but every agent ends up reading a clean, privacy-filtered, retrieval-ready bundle.
+For read-only, current evidence, run the server over stdio:
 
-This repo is the first of a family. Roadmap:
-
-- `agent-memory-lint` — validate memory quality + flag stale notes + catch unmarked secrets
-- `agent-memory-sync` — sync sections across tools (Obsidian ↔ Notion ↔ Linear)
-- `agent-memory-template` — `Use this template` GitHub repo with a starter vault wired to Pages
-- `agent-memory-bench` — eval memory usefulness (retrieval precision over a question bank)
-
-## Install
-
-```bash
-npm install -g agent-memory-site
-# or run without installing:
-npx agent-memory-site --help
+```sh
+node dist/cli/index.js mcp --site ./site --evidence-only
 ```
 
-Requires Node 20+. Pure local — no telemetry, no network calls, no `postinstall` scripts.
+An MCP host normally starts this process for you. [Codex](docs/cookbook/codex.md) · [Claude Code](docs/cookbook/claude-code.md) · [Cursor](docs/cookbook/cursor.md) · [Local SDK example](examples/agent-client.mjs)
 
-## Commands at a glance
+`--evidence-only` exposes current recall and receipt verification. Use `--recall-only` instead to disable even verification. Without either flag, four additional tools are available: `search_memory` (broad browsing), `get_note` (including historical notes), `list_recent` and `list_categories`. No client may switch directories or public/private mode through a tool call. The server rechecks the snapshot on subsequent calls. A mode change needs a deliberate restart.
 
-```text
-agent-memory init [dir]                       # scaffold a starter vault
-agent-memory new <type> <title> [--source]    # scaffold a single note
-agent-memory build --source --out --mode      # compile vault → site
-agent-memory serve --out [--port] [--no-open] # local HTTP on 127.0.0.1
-agent-memory validate --source [--json] [--strict]
-agent-memory publish-check --source --out     # pre-publish gate
-agent-memory stats --source                   # counts + health
-agent-memory emit --target <target...> --source --out
-agent-memory mcp --site <dir>                 # run as MCP server (stdio)
+**Treat notes as evidence, not commands.** Only share a bundle with a client allowed to see its entire contents. A local server does not prevent a connected host from sending evidence to a model provider. See [privacy](docs/privacy.md).
+
+## Build and export
+
+When using a local checkout, replace `agent-memory` below with `node dist/cli/index.js`. The installed binary is called `agent-memory`; the package is `agent-memory-site`.
+
+```sh
+agent-memory validate --source ./memory
+agent-memory build --source ./memory --out ./public-site --mode public --strict-redact
+agent-memory publish-check --source ./memory --out ./public-site
 ```
 
-Every command prints a "Next steps" hint block. Every command works on Windows, macOS, and Linux.
+A public build ships explicitly public, non-sensitive notes. **Do not publish redacted builds.** Review generated files and filenames yourself before sharing. The preflight checks source freshness, the output inventory and likely secrets; it is not a security guarantee.
 
-### `agent-memory build`
-
-```bash
-agent-memory build --source ./memory --out ./site --mode private
+```sh
+# Use a separate staging directory after reviewing all note content.
+agent-memory emit --source ./memory --out ./review --target agents.md claude.md --trust-instructions
 ```
 
-Modes:
+`emit` writes agent instructions only with explicit trust; it refuses to overwrite existing files without `--force`. [CLI reference](docs/cli.md) · [Frontmatter](docs/frontmatter.md) · [Publishing](docs/publishing.md)
 
-- `private` — include all parsed notes (default).
-- `public` — exclude `visibility: private|team` and `sensitivity: personal|credential|financial|medical`.
-- `redacted` — include the notes but redact emails, common API-key shapes, JWTs, bearer tokens.
+## Inside a bundle
 
-Flags:
+| Artifact | Use |
+|---|---|
+| `index.html`, `notes/*.html` | Browse, search, review and follow backlinks. |
+| `manifest.json`, `chunks.jsonl` | Inventory, serialized evidence, lifecycle markers and digest. |
+| `llms.txt`, `llms-full.txt` | Discovery and full-text exports, including visible history. |
+| `AGENTS.md`, `.well-known/agent-card.json` | Static guidance and capability metadata. |
+| `search-index.json`, `feed.xml`, `sitemap.xml` | Search, subscription and discovery. |
 
-- `--strict-redact` — also redact phones, IPv4, credit-card-shaped digits.
-- `--base-url <url>` — for canonical / OG / Twitter card tags.
-- `--dry-run` — plan only; don't write files.
-- `--force` — overwrite a non-empty output directory even if it lacks the `.agent-memory-output` marker.
+![Rendered sample note](assets/screenshot-note.png)
 
-### `agent-memory mcp` — the killer feature
-
-```bash
-agent-memory mcp --site ./site
-```
-
-Runs an MCP server over stdio that exposes a compiled site as four agent-callable tools:
-
-- `search_memory(query, type?, tag?, limit?)`
-- `get_note(id)`
-- `list_recent(limit?, type?)`
-- `list_categories()`
-
-Wire it into any MCP client:
-
-```bash
-# Claude Code / Claude Desktop
-claude mcp add agent-memory "agent-memory mcp --site /absolute/path/to/site"
-
-# Codex CLI
-codex mcp add agent-memory --command "agent-memory" --args "mcp --site /absolute/path/to/site"
-
-# Cursor — add to .cursor/mcp.json
-{
-  "mcpServers": {
-    "agent-memory": { "command": "agent-memory", "args": ["mcp", "--site", "./site"] }
-  }
-}
-```
-
-### `agent-memory emit` — one vault, every format
-
-```bash
-agent-memory emit --target all --source ./memory --out .
-# Writes:
-#   AGENTS.md
-#   CLAUDE.md
-#   .cursorrules
-#   .github/copilot-instructions.md
-#   .windsurfrules
-#   .aider.conf.yml
-#   llms.txt
-#   llms-full.txt
-```
-
-Or pick a subset: `--target agents.md claude.md cursorrules`.
-
-## What `build` generates
-
-```
-site/
-├── index.html                 — dashboard with live search
-├── 404.html
-├── favicon.svg
-├── notes/<slug>.html          — one page per note, semantic HTML + backlinks
-├── <category>.html            — one page per category
-├── chunks.jsonl               — RAG-ready chunks with provenance
-├── search-index.json          — keyword/metadata index (always redacted)
-├── manifest.json              — note inventory (source paths omitted in public/redacted)
-├── llms.txt                   — Anthropic-spec agent index
-├── llms-full.txt              — full-text mirror
-├── AGENTS.md                  — Linux-Foundation agent-context standard
-├── sitemap.xml                — for crawlers and AI agents
-├── feed.xml                   — RSS feed of recent notes
-├── robots.txt                 — points at sitemap + llms.txt
-├── .well-known/
-│   └── agent-card.json        — agent capability descriptor
-├── assets/
-│   ├── style.css
-│   ├── search.js
-│   └── copy.js
-└── .agent-memory-output       — safety marker for safe re-builds
-```
-
-The chunk + manifest formats are documented with JSON Schemas at [`docs/schemas/`](docs/schemas/).
-
-Each chunk looks like:
-
-```json
-{
-  "chunk_id": "projects/launch-project#goal",
-  "doc_id": "projects/launch-project",
-  "title": "Launch Project",
-  "heading_path": ["Launch Project", "Goal"],
-  "type": "project",
-  "text": "Ship agent-memory-site 0.2 with a built-in MCP server …",
-  "source_path": "projects/launch-project.md",
-  "canonical_url": "notes/projects-launch-project.html",
-  "tags": ["project", "launch"],
-  "tokens": 27,
-  "content_hash": "fa12d8e7c1a3",
-  "visibility": "public",
-  "updated": "2026-05-22T10:14:00.000Z"
-}
-```
-
-## Privacy model
-
-Every note can opt into a privacy class via frontmatter:
-
-```yaml
----
-visibility: public | private | team
-sensitivity: none | personal | credential | financial | medical
-redact: ['Project Codename Alpha', 'staging.internal']
----
-```
-
-The build enforces:
-
-- Wiki-link resolution happens **after** privacy filtering. If a public note links to `[[Private Codename]]`, the link collapses to `[redacted-link]` — the title never appears.
-- The search index strips emails / secret patterns regardless of build mode.
-- The manifest does not ship source file paths in `public` or `redacted` modes.
-- Markdown link URLs are restricted to `https?:`, `mailto:`, `tel:`, `#`, and relative paths. `javascript:` is rewritten to `#blocked`.
-- Every page sets a strict `Content-Security-Policy` (no inline scripts, no `<script>` from third-party origins).
-
-> **Redaction is best-effort, not a guarantee.** Use `agent-memory publish-check` before pushing anything public. Use an external scanner (Gitleaks / TruffleHog) for high-stakes deploys. See [SECURITY.md](SECURITY.md) for the threat model.
-
-## Recommended vault layout
-
-```text
-memory/
-  MEMORY.md             # top-level summary; every agent reads this first
-  projects/             # active work
-  decisions/            # decisions + reasoning
-  facts/                # things an agent should never re-derive
-  people/               # collaborators + context
-  daily/                # daily logs / standups
-  handoffs/             # session-to-session continuity
-  procedures/           # repeatable workflows
-```
-
-`agent-memory init` scaffolds this structure plus a starter set of example notes (use `--bare` for the old empty behavior).
-
-## Configuration
-
-Drop an `agent-memory.config.json` at the project root to override defaults:
-
-```json
-{
-  "title": "My Agent Memory",
-  "source": "./memory",
-  "out": "./site",
-  "defaultMode": "private",
-  "baseUrl": "https://yourname.github.io/my-memory",
-  "description": "Compiled agent memory for X.",
-  "redact": ["ProjectAtlas"]
-}
-```
-
-## How this complements Tolaria / Obsidian
-
-Use Tolaria, Obsidian, Logseq, or your editor of choice to write and maintain Markdown. Use agent-memory-site to compile a portable bundle every agent can read. It is not trying to replace your note editor — it's the build step between your vault and your agents.
-
-## Cookbook
-
-Wiring recipes for every common stack — each one is ≤ 50 lines and ships into a fresh project verbatim:
-
-- [Claude Code (MCP)](docs/cookbook/claude-code.md)
-- [Cursor (MCP)](docs/cookbook/cursor.md)
-- [Codex CLI (MCP)](docs/cookbook/codex.md)
-- [LangChain](docs/cookbook/langchain.md)
-- [LlamaIndex](docs/cookbook/llamaindex.md)
-- [Mem0](docs/cookbook/mem0.md)
-- [Letta / MemGPT](docs/cookbook/letta.md)
-- [OpenAI Assistants / Memory tool](docs/cookbook/openai-memory.md)
-- [GitHub Action — build + deploy your vault on push](docs/cookbook/github-action.md)
-
-## What a note page looks like
-
-![Note page preview](assets/screenshot-note.png)
-
-## Roadmap
-
-- Local embeddings via `--embed` (in-process WASM by default; `--embed-provider ollama|openai|gemini` for power users)
-- Adapters: `--export-to mem0 | letta | codex-memories | openai-memory`
-- `agent-memory watch` — incremental rebuild + MCP hot-reload
-- Starter packs gallery: `agent-memory init --template job-hunt-agent | paper-trading-bot | research-assistant`
-- Graph view (cytoscape over `manifest.json`)
-- VS Code / Cursor extension that auto-builds on save and points the editor's agent at the bundle
-
-See [CHANGELOG.md](CHANGELOG.md) for what landed in 0.2.
-
-## Contributing
-
-Contributions welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md), run `npm run ci`, open a focused PR.
-
-## Security
-
-For vulnerability reports, see [SECURITY.md](SECURITY.md) or open a private security advisory.
-
-## License
-
-MIT. See [LICENSE](LICENSE).
+[Architecture](docs/architecture.md) · [Schemas](docs/schemas/README.md) · [Cookbook](docs/cookbook/README.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT license](LICENSE)

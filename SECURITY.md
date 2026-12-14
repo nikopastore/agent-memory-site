@@ -36,7 +36,7 @@ In scope:
 
 - HTML / JSON injection through note content (including AI-agent-authored notes).
 - Path traversal in the source vault, output directory, or local `serve` command.
-- Privacy bypass: any path by which a note marked `visibility: private|team` (or its title, source path, backlinks, or referenced wiki links) can appear in a `--mode public` or `--mode redacted` build artifact.
+- Privacy bypass: any path by which a note marked `visibility: private|team` (or its title, source path, backlinks, or referenced wiki links) can appear in a `--mode public` build artifact. Redacted mode is not public mode.
 - npm supply-chain risks: build / install / publish flow.
 
 Out of scope:
@@ -55,7 +55,7 @@ sensitivity: none | personal | credential | financial | medical
 
 - `private` mode includes all parsed notes.
 - `public` mode excludes private/team notes and sensitive notes.
-- `redacted` mode applies best-effort redaction to emails, common API-key shapes, JWT-shaped tokens, and (with `--strict-redact`) phone numbers / credit cards / IPv4s.
+- `redacted` mode can include private/team notes. It excludes sensitive categories and applies best-effort redaction to emails, common API-key shapes, JWT-shaped tokens, and (with `--strict-redact`) phone numbers / credit cards / IPv4s.
 
 The build also enforces:
 
@@ -67,6 +67,7 @@ The build also enforces:
 
 ## Important limitations
 
+- See [privacy and lifecycle](docs/privacy.md): retrieved data is not trusted instruction text. A connected model host may retain or forward what it reads. Do not publish private or redacted bundles.
 - Redaction is best-effort, not a guarantee. New token formats appear regularly; built-in patterns will lag.
 - Validation warnings are not a substitute for manual review.
 - Generated `search-index.json`, `manifest.json`, and `chunks.jsonl` can still contain sensitive text if source notes are misclassified.
@@ -77,8 +78,8 @@ The build also enforces:
 Before publishing generated output:
 
 1. Run `agent-memory validate --source ./memory`.
-2. Run `agent-memory publish-check --source ./memory --out ./site` (fails if a public note links to a private one, or if a known secret pattern slipped into the output).
-3. Build with `--mode public` for public websites; consider `--strict-redact` if your notes ever contain phone numbers or IPs.
+2. Run `agent-memory build --source ./memory --out ./site --mode public --strict-redact` to a dedicated output directory.
+3. Run `agent-memory publish-check --source ./memory --out ./site` on the resulting local snapshot.
 4. Inspect generated HTML, JSON, and JSONL files.
 5. Run an external secret scanner against source and output (Gitleaks or TruffleHog).
 6. Publish only after a manual review.

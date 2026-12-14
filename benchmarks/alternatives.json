@@ -1,0 +1,253 @@
+{
+  "notes": [
+    {
+      "id": "coldroom",
+      "title": "Walk-in cooler alarm",
+      "text": "Call Facilities after a walk-in cooler exceeds 41°F for 20 minutes. Record the highest reading in the food safety log.",
+      "visibility": "public",
+      "tags": [
+        "kitchen"
+      ],
+      "type": "procedure"
+    },
+    {
+      "id": "proof",
+      "title": "Vendor liability certificate",
+      "text": "Collect a certificate of insurance showing general liability before a new vendor starts work. Purchasing files it in the vendor folder.",
+      "visibility": "public",
+      "tags": [
+        "purchasing"
+      ],
+      "type": "procedure"
+    },
+    {
+      "id": "quiet",
+      "title": "Workshop quiet hours",
+      "text": "Powered tools must stop at 7 p.m. The shared workshop reopens for noisy activities at 8 a.m.",
+      "visibility": "public",
+      "tags": [
+        "workshop"
+      ],
+      "type": "fact"
+    },
+    {
+      "id": "recon",
+      "title": "Unmatched deposits",
+      "text": "Review unmatched deposits every Tuesday before noon. Accounting owns reconciliation and records unresolved items in the cash ledger.",
+      "visibility": "public",
+      "tags": [
+        "finance"
+      ],
+      "type": "procedure"
+    },
+    {
+      "id": "shelter",
+      "title": "Weather shelter",
+      "text": "During a tornado warning, use the interior corridor beside the staff break room. Stay away from windows.",
+      "visibility": "public",
+      "tags": [
+        "safety"
+      ],
+      "type": "procedure"
+    },
+    {
+      "id": "licence",
+      "title": "Icon license attribution",
+      "text": "The Mica icon pack uses a license that requires credit in the app's About screen. Add the attribution before shipping a new build.",
+      "visibility": "public",
+      "tags": [
+        "mobile"
+      ],
+      "type": "fact"
+    },
+    {
+      "id": "proofshop",
+      "title": "Print proof sign-off",
+      "text": "The studio lead signs the physical color proof before the printer starts the production run.",
+      "visibility": "public",
+      "tags": [
+        "print"
+      ],
+      "type": "procedure"
+    },
+    {
+      "id": "handover",
+      "title": "Evening support escalation",
+      "text": "After 6 p.m. support forwards urgent checkout incidents to the duty engineer. Other tickets wait for the morning shift.",
+      "visibility": "public",
+      "tags": [
+        "support"
+      ],
+      "type": "procedure"
+    },
+    {
+      "id": "return",
+      "title": "Library returns",
+      "text": "Drop books in the east lobby return slot when the library desk is closed. Do not leave borrowed equipment there.",
+      "visibility": "public",
+      "tags": [
+        "library"
+      ],
+      "type": "fact"
+    },
+    {
+      "id": "calibrate",
+      "title": "Scales and calibration checks",
+      "text": "Calibrate the shipping scale on the first working day of each month using the reference weight.",
+      "visibility": "public",
+      "tags": [
+        "shipping"
+      ],
+      "type": "procedure"
+    },
+    {
+      "id": "consent",
+      "title": "Photo consent records",
+      "text": "Obtain a signed release before adding a volunteer's identifiable photo to the newsletter. File releases with communications.",
+      "visibility": "public",
+      "tags": [
+        "communications"
+      ],
+      "type": "procedure"
+    },
+    {
+      "id": "local",
+      "title": "Internal workshop spare key",
+      "text": "The spare key register is controlled by the facilities coordinator.",
+      "visibility": "private",
+      "tags": [
+        "workshop"
+      ],
+      "type": "fact"
+    }
+  ],
+  "cases": [
+    {
+      "query": "When do I page someone for a warm fridge?",
+      "fallbacks": [
+        "cold storage warning",
+        "walk-in cooler alarm"
+      ],
+      "expected": "coldroom#intro"
+    },
+    {
+      "query": "What proof of coverage do contractors owe us?",
+      "fallbacks": [
+        "supplier coverage",
+        "vendor insurance certificate"
+      ],
+      "expected": "proof#intro",
+      "tag": "purchasing"
+    },
+    {
+      "query": "When do we have to stop making noise?",
+      "fallbacks": [
+        "workshop quiet hours",
+        "powered tool curfew"
+      ],
+      "expected": "quiet#intro"
+    },
+    {
+      "query": "What's the timing to chase mystery bank receipts?",
+      "fallbacks": [
+        "unmatched deposits",
+        "reconciliation schedule"
+      ],
+      "expected": "recon#intro",
+      "tag": "finance"
+    },
+    {
+      "query": "Where do we take cover if a twister is coming?",
+      "fallbacks": [
+        "tornado shelter",
+        "weather assembly area"
+      ],
+      "expected": "shelter#intro"
+    },
+    {
+      "query": "Can we use those pictograms without a credit?",
+      "fallbacks": [
+        "icon license attribution",
+        "graphic usage restrictions"
+      ],
+      "expected": "licence#intro",
+      "tag": "mobile"
+    },
+    {
+      "query": "Who gives the go-ahead for the final press job?",
+      "fallbacks": [
+        "printer approval",
+        "print proof sign-off"
+      ],
+      "expected": "proofshop#intro",
+      "type": "procedure"
+    },
+    {
+      "query": "Who gets called after sundown if payments break?",
+      "fallbacks": [
+        "evening support escalation",
+        "after hours engineering contact"
+      ],
+      "expected": "handover#intro",
+      "tag": "support"
+    },
+    {
+      "query": "How do I drop something off after the desk shuts?",
+      "fallbacks": [
+        "book return slot",
+        "library after hours"
+      ],
+      "expected": "return#intro"
+    },
+    {
+      "query": "What's the maintenance schedule for the parcel weigher?",
+      "fallbacks": [
+        "shipping scale calibration",
+        "equipment inspection dates"
+      ],
+      "expected": "calibrate#intro",
+      "tag": "shipping"
+    },
+    {
+      "query": "Do we need permission before putting somebody's picture in the bulletin?",
+      "fallbacks": [
+        "photo consent",
+        "image release procedures"
+      ],
+      "expected": "consent#intro"
+    },
+    {
+      "query": "Who approves rooftop photovoltaic panel replacements?",
+      "fallbacks": [
+        "solar panel replacement approval",
+        "roof equipment authorization"
+      ],
+      "expected": null
+    },
+    {
+      "query": "Where is the backup workshop key kept?",
+      "fallbacks": [
+        "workshop spare key",
+        "key register"
+      ],
+      "expected": null,
+      "tag": "workshop"
+    },
+    {
+      "query": "Who signs the master copy?",
+      "fallbacks": [
+        "print proof sign-off"
+      ],
+      "expected": null,
+      "tag": "purchasing",
+      "type": "procedure"
+    },
+    {
+      "query": "Unmatched deposits",
+      "fallbacks": [
+        "evening support escalation"
+      ],
+      "expected": "recon#intro"
+    }
+  ]
+}

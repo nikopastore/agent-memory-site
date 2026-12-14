@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import matter from 'gray-matter';
+import yaml from 'js-yaml';
 import { Marked } from 'marked';
-import type { Note } from '../types.js';
+import type { MemoryMeta, Note } from '../types.js';
 import { sha256 } from '../util/hash.js';
 import { normalizePath } from '../util/path.js';
 
@@ -21,7 +21,7 @@ export function walk(dir: string): string[] {
   if (!fs.existsSync(dir)) return [];
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((d) => {
     const p = path.join(dir, d.name);
-    return d.isDirectory() ? walk(p) : /\.(md|qmd)$/i.test(d.name) ? [p] : [];
+    return d.isDirectory() ? walk(p) : d.isFile() && /\.(md|qmd)$/i.test(d.name) ? [p] : [];
   });
 }
 
@@ -59,7 +59,7 @@ function makeMarked(): Marked {
     renderer: {
       link(token: { href: string; title?: string | null; text: string; tokens?: unknown }) {
         const href = token.href || '';
-        const safe = SAFE_LINK_SCHEME.test(href) || /\.html(?:#|$|\?)/i.test(href);
+        const safe = SAFE_LINK_SCHEME.test(href) || /^(?:[a-z0-9_-]+\/)*[a-z0-9_-]+\.html(?:[?#].*)?$/i.test(href);
         const cleaned = safe ? href : '#blocked';
         const t = token.title ? ` title="${attrEscape(token.title)}"` : '';
         const extra = safe ? '' : ' data-blocked="unsafe-scheme"';
@@ -138,6 +138,64 @@ export function stripWikiTokens(s: string): string {
   return s.replace(re, (_m, _slug: string, b64: string) => b64decode(b64));
 }
 
+/**
+ * Frontmatter is data, never a language-dispatched template. Keep YAML
+ * timestamps as strings so plain dates survive exactly as authored.
+ */
+function parseFrontmatter(raw: string): { data: MemoryMeta; content: string } {
+  const lines = raw.replace(/^\uFEFF/, '').split(/\r?\n/);
+  if (!/^---(?:[ \t]|[A-Za-z]|$)/.test(lines[0])) return { data: {}, content: raw };
+  if (!/^---\s*$/.test(lines[0])) throw new Error('only plain YAML frontmatter is supported');
+  const end = lines.findIndex((line, i) => i > 0 && /^---\s*$/.test(line));
+  if (end < 0) throw new Error('frontmatter has no closing delimiter');
+  const value = yaml.load(lines.slice(1, end).join('\n'), { schema: yaml.JSON_SCHEMA });
+  if (value != null && (typeof value !== 'object' || Array.isArray(value))) {
+    throw new Error('frontmatter must be a mapping');
+  }
+  // Bound alias expansion before metadata is traversed by redaction or hashing.
+  const pending: { value: unknown; depth: number }[] = [{ value, depth: 0 }];
+  let fields = 0;
+  while (pending.length) {
+    const item = pending.pop()!;
+    if (++fields > 10_000 || item.depth > 64) throw new Error('frontmatter is too deeply nested or complex');
+    if (item.value !== null && typeof item.value === 'object') {
+      for (const [key, child] of Object.entries(item.value)) {
+        if (['__proto__', 'prototype', 'constructor'].includes(key)) throw new Error('invalid frontmatter key');
+        pending.push({ value: child, depth: item.depth + 1 });
+      }
+    }
+  }
+  const data = (value ?? {}) as MemoryMeta;
+  const scalarFields = ['title', 'type', 'status', 'visibility', 'sensitivity', 'superseded_by'] as const;
+  for (const field of scalarFields) {
+    if (data[field] !== undefined && typeof data[field] !== 'string') {
+      throw new Error('frontmatter ' + field + ' must be a string');
+    }
+  }
+  if (data.visibility !== undefined && !['public', 'team', 'private'].includes(data.visibility))
+    throw new Error('frontmatter visibility must be public, team, or private');
+  if (data.sensitivity !== undefined && !['none', 'personal', 'credential', 'medical', 'financial'].includes(data.sensitivity))
+    throw new Error('frontmatter sensitivity must be none, personal, credential, medical, or financial');
+  const listFields = ['tags', 'keywords', 'related', 'supersedes', 'redact'] as const;
+  for (const field of listFields) {
+    const entries = data[field];
+    if (entries !== undefined && (!Array.isArray(entries) || entries.some((entry) => typeof entry !== 'string'))) {
+      throw new Error('frontmatter ' + field + ' must be a list of strings');
+    }
+  }
+  return { data, content: lines.slice(end + 1).join('\n') };
+}
+
+function authoredDate(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const iso = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2}))?$/;
+  if (!iso.test(value)) return undefined;
+  const date = new Date(value);
+  const calendarDate = new Date(value.slice(0, 10));
+  if (isNaN(date.valueOf()) || isNaN(calendarDate.valueOf()) || !calendarDate.toISOString().startsWith(value.slice(0, 10))) return undefined;
+  return value.length === 10 ? value : date.toISOString();
+}
+
 export interface ParseError {
   file: string;
   reason: string;
@@ -154,7 +212,10 @@ export interface ParseOutcome {
  * build so users see EVERY issue in one pass.
  */
 export async function parseVaultWithDetails(source: string): Promise<ParseOutcome> {
-  const files = walk(source);
+  if (!fs.lstatSync(source, { throwIfNoEntry: false })?.isDirectory()) {
+    throw new Error('Source vault must be an existing, non-symlink directory.');
+  }
+  const files = walk(source).sort();
   const errors: ParseError[] = [];
   const results = await Promise.all(
     files.map(async (f): Promise<Note | null> => {
@@ -167,9 +228,9 @@ export async function parseVaultWithDetails(source: string): Promise<ParseOutcom
         errors.push({ file: rel, reason: `read failed: ${(err as Error).message}` });
         return null;
       }
-      let parsed: ReturnType<typeof matter>;
+      let parsed: ReturnType<typeof parseFrontmatter>;
       try {
-        parsed = matter(raw);
+        parsed = parseFrontmatter(raw);
       } catch (err) {
         // Trim YAML's multi-line traceback to the first line — it's much more readable.
         const firstLine = (err as Error).message.split('\n')[0];
@@ -202,9 +263,9 @@ export async function parseVaultWithDetails(source: string): Promise<ParseOutcom
       } catch {
         // ignore — stat is optional
       }
-      const metaCreated = typeof parsed.data?.created_at === 'string' ? parsed.data.created_at : undefined;
-      const metaUpdated = typeof parsed.data?.updated === 'string' ? parsed.data.updated : undefined;
-      const metaDate = typeof parsed.data?.date === 'string' ? parsed.data.date : undefined;
+      const metaCreated = authoredDate(parsed.data.created_at);
+      const metaUpdated = authoredDate(parsed.data.updated);
+      const metaDate = authoredDate(parsed.data.date);
       return {
         id: slug,
         sourcePath: f,
@@ -229,14 +290,18 @@ export async function parseVaultWithDetails(source: string): Promise<ParseOutcom
   );
   const notes = results.filter((r): r is Note => r !== null);
 
-  // Disambiguate slug collisions deterministically by appending a short content hash.
+  // Reserve all base slugs and break collisions by relative path, not mutable note content.
   const slugCounts = new Map<string, number>();
   for (const n of notes) slugCounts.set(n.slug, (slugCounts.get(n.slug) || 0) + 1);
+  const reserved = new Set(slugCounts.keys());
   for (const n of notes) {
     if ((slugCounts.get(n.slug) || 0) > 1) {
-      const suffix = n.content_hash.slice(0, 6);
-      n.slug = `${n.slug}-${suffix}`;
-      n.id = n.slug;
+      const base = n.slug + '-' + sha256(n.relPath).slice(0, 12);
+      let id = base;
+      for (let attempt = 2; reserved.has(id); attempt++) id = base + '-' + attempt;
+      n.slug = id;
+      n.id = id;
+      reserved.add(id);
     }
   }
 

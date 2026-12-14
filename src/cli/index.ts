@@ -2,16 +2,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { Command, Option } from 'commander';
 import { parseVault, parseVaultWithDetails } from '../ingest/markdown.js';
-import { buildSite } from '../build/site.js';
-import { assertSafeOutputDir } from '../build/safety.js';
+import { buildSite, prepareNotes } from '../build/site.js';
+import { assertDisjointDirectories } from '../build/safety.js';
+import { assertPublishable } from '../build/publication.js';
 import { validateNotes } from '../validate.js';
 import { dumpYaml } from '../util/yaml.js';
 import { readVersion } from '../util/version.js';
 import { loadConfig } from '../util/config.js';
-import { emit, emitFilename, validTargets, type EmitTarget } from '../emit/index.js';
+import { emit, checkEmitTargets, validTargets, type EmitTarget } from '../emit/index.js';
 
 const program = new Command();
 const version = readVersion();
@@ -81,7 +82,7 @@ function printHints(lines: string[]): void {
 function copyStarterVault(dir: string): number {
   // Try to find the bundled starter vault. Search relative to this file (dist/cli/),
   // and fall back to repo path examples/sample-vault.
-  const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+  const here = path.dirname(fileURLToPath(import.meta.url));
   const candidates = [
     path.resolve(here, '../../templates/starter-vault'),
     path.resolve(here, '../templates/starter-vault'),
@@ -113,6 +114,17 @@ function copyStarterVault(dir: string): number {
   copyRecursive(starterRoot, dir);
   return count;
 }
+
+program
+  .command('demo')
+  .description('Run an isolated correction and verification example, without touching your notes.')
+  .action(async () => {
+    const { spawnSync } = await import('node:child_process');
+    const demo = fileURLToPath(new URL('../../scripts/demo.mjs', import.meta.url));
+    const result = spawnSync(process.execPath, [demo], { stdio: 'inherit' });
+    if (result.error) throw result.error;
+    if (result.status !== 0) throw new Error('Demo failed.');
+  });
 
 program
   .command('init [dir]')
@@ -155,6 +167,7 @@ program
   .option('--title <text>', 'override dashboard title')
   .action(async (o) => {
     const cfg = loadConfig(process.cwd());
+    assertDisjointDirectories(o.source, o.out);
     const title = o.title || cfg.title;
     const baseUrl = o.baseUrl || cfg.baseUrl;
     if (o.dryRun) {
@@ -165,7 +178,8 @@ program
       if (issues.length) console.log(dim(`${issues.length} validation issues (run \`agent-memory validate\` for details)`));
       return;
     }
-    const notes = await parseVault(o.source);
+    const { notes, errors } = await parseVaultWithDetails(o.source);
+    if (errors.length) throw new Error('Build stopped: unreadable or invalid note(s). Run agent-memory validate for details.');
     const result = buildSite(
       notes,
       o.out,
@@ -175,8 +189,8 @@ program
     console.log(green(`Built ${result.notes} notes (${result.chunks} chunks) → ${result.out}`));
     printHints([
       `agent-memory serve --out ${o.out}`,
-      `agent-memory emit --target agents.md --source ${o.source}`,
-      `claude mcp add agent-memory "agent-memory mcp --site ${o.out}"`,
+      `agent-memory recall "your question" --site ${o.out}`,
+      `agent-memory mcp --site ${o.out} --recall-only`,
     ]);
   });
 
@@ -212,8 +226,7 @@ program
       }
     }
     const hasError = allIssues.some((i) => i.severity === 'error');
-    const hasWarn = allIssues.some((i) => i.severity === 'warn');
-    if (hasError || (o.strict && hasWarn)) process.exitCode = 1;
+    if (hasError || (o.strict && allIssues.length > 0)) process.exitCode = 1;
   });
 
 program
@@ -249,8 +262,10 @@ program
   .option('-s, --source <dir>', 'source vault', 'memory')
   .option('-o, --out <dir>', 'output directory (writes files at canonical paths under this dir)', '.')
   .option('-t, --target <target...>', `one or more of: ${validTargets().join(', ')} (or "all")`)
+  .addOption(new Option('-m, --mode <mode>', 'private | public | redacted').choices(['private', 'public', 'redacted']).default('private'))
+  .option('--trust-instructions', 'allow the reviewed vault to write agent instruction files')
+  .option('-f, --force', 'allow replacing existing regular files after review')
   .action(async (o) => {
-    const notes = await parseVault(o.source);
     const cfg = loadConfig(process.cwd());
     let targets: EmitTarget[];
     if (!o.target || o.target.includes('all')) {
@@ -262,8 +277,15 @@ program
       }
       targets = o.target as EmitTarget[];
     }
+    targets = [...new Set(targets)];
+    checkEmitTargets(targets, o.out, o.trustInstructions, o.force);
+    const source = await parseVaultWithDetails(o.source);
+    if (source.errors.length) throw new Error('Emit stopped: invalid notes. Run agent-memory validate for details.');
+    const { resolved, obsolete } = prepareNotes(source.notes, { mode: o.mode });
+    const notes = resolved.filter((n) => !obsolete.has(n.id))
+      .map((n) => o.mode === 'private' ? n : { ...n, relPath: 'notes/' + n.slug + '.html' });
     for (const t of targets) {
-      const result = emit(t, { notes, title: cfg.title, description: cfg.description }, o.out);
+      const result = emit(t, { notes, title: cfg.title, description: cfg.description }, o.out, o.force);
       console.log(green(`Wrote ${result.target}`) + ` → ${result.outPath} (${result.bytes} bytes)`);
     }
     printHints([`emit also writes inside \`agent-memory build\` output as AGENTS.md + llms.txt automatically`]);
@@ -369,8 +391,8 @@ program
   .command('new <type> <title>')
   .description('Scaffold a new note. Type maps to category (project→projects/, person→people/, etc.).')
   .option('-s, --source <dir>', 'source vault', 'memory')
-  .option('--visibility <v>', 'visibility (public|private|team)', 'private')
-  .option('--sensitivity <s>', 'sensitivity (none|personal|credential|financial|medical)', 'none')
+  .addOption(new Option('--visibility <v>', 'note audience').choices(['public','private','team']).default('private'))
+  .addOption(new Option('--sensitivity <s>', 'note sensitivity').choices(['none','personal','credential','financial','medical']).default('none'))
   .action((type: string, title: string, o) => {
     const safeType = safeSegment(type, 'type');
     if (!VALID_TYPES.has(safeType)) {
@@ -415,13 +437,73 @@ program
   });
 
 program
+  .command('recall <query>')
+  .description('Return current, cited memory as one byte-bounded JSON object. No model or network required.')
+  .requiredOption('--site <dir>', 'compiled memory site')
+  .option(
+    '--fallback <query>',
+    'ordered alternative on no match; repeat up to three times',
+    (value: string, previous: string[] = []) => [...previous, value],
+  )
+  .option('--save <file>', 'save a successful receipt to a new .json file outside the site instead of stdout')
+  .option('--type <type>', 'match one note type')
+  .option('--tag <tag>', 'match one tag')
+  .option('--max-bytes <n>', 'maximum UTF-8 JSON bytes (256–65536, default 4096)', Number)
+  .option('--limit <n>', 'maximum results (1–20, default 5)', Number)
+  .action(async (query: string, o) => {
+    const { openBundle } = await import('../recall/bundle.js');
+    const pack = openBundle(o.site)().index.recall({
+      query,
+      fallbacks: o.fallback,
+      type: o.type,
+      tag: o.tag,
+      limit: o.limit,
+      max_bytes: o.maxBytes,
+    });
+    if (o.save === undefined) {
+      process.stdout.write(JSON.stringify(pack));
+      return;
+    }
+    if (pack.status !== 'ok') throw new Error('No receipt saved: ' + pack.status + '.');
+    if (path.extname(o.save).toLowerCase() !== '.json') throw new Error('Use a new .json file for the receipt.');
+    assertDisjointDirectories(o.site, o.save);
+    // Avoid shell-dependent transcoding and accidental replacement or display of private evidence.
+    fs.writeFileSync(o.save, JSON.stringify(pack), { encoding: 'utf8', flag: 'wx', mode: 0o600 });
+  });
+
+program
+  .command('verify <receipt>')
+  .description('Check a saved recall JSON file against the latest compiled memory. Does not print note content.')
+  .requiredOption('--site <dir>', 'compiled memory site')
+  .action(async (receipt: string, o) => {
+    const { openBundle } = await import('../recall/bundle.js');
+    const { MAX_BYTES } = await import('../recall/index.js');
+    const { verifyReceipt } = await import('../recall/verify.js');
+    const stat = fs.lstatSync(receipt);
+    if (!stat.isFile() || stat.size > MAX_BYTES) throw new Error('Expected a regular recall JSON file up to 65536 bytes.');
+    const result = verifyReceipt(fs.readFileSync(receipt, 'utf8'), openBundle(o.site)());
+    process.stdout.write(JSON.stringify(result));
+    if (!result.valid) process.exitCode = 1;
+  });
+
+program
   .command('mcp')
   .description('Run as an MCP (Model Context Protocol) server over stdio, exposing a built site as agent-callable tools.')
   .requiredOption('--site <dir>', 'directory containing a previous `agent-memory build` output')
+  .option('--recall-only', 'expose only bounded, current recall; disable raw and historical tools')
+  .addOption(
+    new Option('--evidence-only', 'expose recall and verification, no raw or historical tools').conflicts('recallOnly'),
+  )
   .action(async (o) => {
     // Lazy import so default CLI startup stays fast.
     const { runMcpServer } = await import('../mcp/server.js');
-    await runMcpServer({ siteDir: o.site, name: 'agent-memory-site', version });
+    await runMcpServer({
+      siteDir: o.site,
+      recallOnly: o.recallOnly,
+      evidenceOnly: o.evidenceOnly,
+      name: 'agent-memory-site',
+      version,
+    });
   });
 
 program
@@ -430,32 +512,7 @@ program
   .option('-s, --source <dir>', 'source vault', 'memory')
   .option('-o, --out <dir>', 'built site directory', 'site')
   .action(async (o) => {
-    const notes = await parseVault(o.source);
-    const issues = validateNotes(notes);
-    const errors = issues.filter((i) => i.severity === 'error');
-    if (errors.length) {
-      for (const e of errors) console.error(red('ERROR') + ` ${e.file} [${e.code}] ${e.message}`);
-      process.exitCode = 1;
-      return;
-    }
-    if (fs.existsSync(o.out)) {
-      const checkFiles = ['chunks.jsonl', 'search-index.json', 'manifest.json'];
-      const { hasPossibleSecret } = await import('../validate.js');
-      let leak = false;
-      for (const f of checkFiles) {
-        const p = path.join(o.out, f);
-        if (!fs.existsSync(p)) continue;
-        const text = fs.readFileSync(p, 'utf8');
-        if (hasPossibleSecret(text)) {
-          console.error(red('LEAK') + ` ${f} contains likely secret material — refuse to publish.`);
-          leak = true;
-        }
-      }
-      if (leak) {
-        process.exitCode = 1;
-        return;
-      }
-    }
+    await assertPublishable(o.source, o.out);
     console.log(green('Publish check passed.'));
   });
 
@@ -464,7 +521,9 @@ program
 const isMain = (() => {
   try {
     if (!process.argv[1]) return false;
-    return import.meta.url === pathToFileURL(process.argv[1]).href;
+    // npm installs the Unix CLI as a symlink. Compare canonical paths or the
+    // process exits successfully without ever dispatching the command.
+    return fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(process.argv[1]);
   } catch {
     return false;
   }

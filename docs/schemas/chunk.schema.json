@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://nikopastore.github.io/agent-memory-site/schemas/chunk.schema.json",
   "title": "agent-memory-site chunk",
-  "description": "One retrieval-ready chunk emitted into chunks.jsonl. Stable across reorders; provenance preserved end-to-end.",
+  "description": "One retrieval-ready chunk emitted into chunks.jsonl. Includes a section identifier and compiled-text digest.",
   "type": "object",
   "required": [
     "chunk_id",
@@ -22,9 +22,11 @@
   "properties": {
     "chunk_id": {
       "type": "string",
-      "description": "Stable identifier: <doc_id>#<heading-slug>. Reordering the source note does NOT change this id.",
+      "description": "Section identifier: <doc_id>#<heading-slug>. Repeated or split sections may change suffix after reordering.",
       "pattern": "^[a-z0-9][a-z0-9/-]*#[a-z0-9-]+$",
-      "examples": ["projects/customer-support-agent#status"]
+      "examples": [
+        "projects-customer-support-agent#status"
+      ]
     },
     "doc_id": {
       "type": "string",
@@ -36,7 +38,9 @@
     },
     "heading_path": {
       "type": "array",
-      "items": { "type": "string" },
+      "items": {
+        "type": "string"
+      },
       "description": "Breadcrumb of headings for this chunk. Starts with the note title, ends with the section heading. Consecutive duplicates are collapsed."
     },
     "type": {
@@ -53,7 +57,7 @@
     },
     "source_path": {
       "type": "string",
-      "description": "Forward-slash relative path to the source note within the vault. In --mode public, this is included; in --mode redacted, it MAY be dropped depending on the manifest config."
+      "description": "Vault-relative path in private mode. Public and redacted bundles substitute canonical_url; IDs can still reflect filenames."
     },
     "canonical_url": {
       "type": "string",
@@ -62,22 +66,40 @@
     },
     "updated": {
       "type": "string",
-      "format": "date-time",
-      "description": "ISO-8601 last-update timestamp. Sourced from frontmatter `updated`, then `date`, then file mtime."
+      "description": "ISO-8601 last-update timestamp. Sourced from frontmatter `updated`, then `date`, then file mtime.",
+      "anyOf": [
+        {
+          "format": "date"
+        },
+        {
+          "format": "date-time"
+        }
+      ]
     },
     "created_at": {
       "type": "string",
-      "format": "date-time",
-      "description": "ISO-8601 creation timestamp. Sourced from frontmatter `created_at`, then file birthtime."
+      "description": "ISO-8601 creation timestamp. Sourced from frontmatter `created_at`, then file birthtime.",
+      "anyOf": [
+        {
+          "format": "date"
+        },
+        {
+          "format": "date-time"
+        }
+      ]
     },
     "tags": {
       "type": "array",
-      "items": { "type": "string" },
+      "items": {
+        "type": "string"
+      },
       "description": "Lowercase tags from frontmatter `tags`. Already redacted in --mode redacted."
     },
     "keywords": {
       "type": "array",
-      "items": { "type": "string" },
+      "items": {
+        "type": "string"
+      },
       "description": "Optional. From frontmatter `keywords`. Stronger search match weight than tags."
     },
     "tokens": {
@@ -92,22 +114,38 @@
     },
     "visibility": {
       "type": "string",
-      "enum": ["public", "private", "team"],
+      "enum": [
+        "public",
+        "private",
+        "team"
+      ],
       "description": "Chunk-level visibility, inherited from the source note. Downstream RAG can filter on this."
     },
     "sensitivity": {
       "type": "string",
-      "enum": ["none", "personal", "credential", "financial", "medical"],
+      "enum": [
+        "none",
+        "personal",
+        "credential",
+        "financial",
+        "medical"
+      ],
       "description": "Chunk-level sensitivity, inherited from the source note."
     },
     "supersedes": {
       "type": "array",
-      "items": { "type": "string" },
+      "items": {
+        "type": "string"
+      },
       "description": "Optional. doc_ids this chunk's note replaces. Prefer this chunk over those."
     },
     "superseded_by": {
       "type": "string",
       "description": "Optional. doc_id of the note that supersedes this one. If set, downstream retrievers SHOULD de-prioritize this chunk."
+    },
+    "obsolete": {
+      "type": "boolean",
+      "description": "True for superseded, archived, deprecated or retracted evidence. Omit from current recall even when the successor is private."
     }
   }
 }

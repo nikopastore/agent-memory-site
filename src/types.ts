@@ -62,6 +62,8 @@ export interface Chunk {
   sensitivity?: Sensitivity;
   supersedes?: string[];
   superseded_by?: string;
+  /** Mark superseded/retracted notes even if the successor is not visible to this audience. */
+  obsolete?: boolean;
 }
 
 export interface BuildOptions {

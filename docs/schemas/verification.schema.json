@@ -1,0 +1,19 @@
+{
+  "title": "Agent Memory verification report",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["valid", "same_snapshot", "checks"],
+  "properties": {
+    "valid": { "type": "boolean" },
+    "same_snapshot": { "type": "boolean" },
+    "checks": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 20,
+      "items": {
+        "type": "string",
+        "enum": ["current", "changed", "superseded", "missing"]
+      }
+    }
+  }
+}

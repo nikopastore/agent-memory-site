@@ -23,11 +23,11 @@ flowchart LR
 
 - `walk()` recursively finds `*.md` / `*.qmd`.
 - `parseVault()` reads each file concurrently via `Promise.all`.
-- `matter()` extracts YAML frontmatter; parse errors include the file path.
+- `parseFrontmatter()` accepts data-only YAML mappings via js-yaml with bounded metadata traversal. Symlinked notes are not ingested.
 - `escapeRawHtml()` converts `<` / `>` to entities BEFORE markdown rendering so embedded `<script>` / `<img onerror>` survives as visible text rather than executable HTML.
 - `tokenizeWikiLinks()` replaces `[[Target]]` with opaque sentinels `@@WIKI@@<slug>::<b64-label>@@/WIKI@@`. The slug is privacy-aware later; the label is base64-encoded so common markdown-cleaning regex passes can't mangle it.
 - `marked.parse()` runs with a custom renderer that allowlists link URL schemes (`https?:`, `mailto:`, `tel:`, `#`, relative) and image URL schemes (`data:image/*`). `javascript:` rewrites to `#blocked`.
-- Slug-collision disambiguation: notes with the same slug get a short `content_hash` suffix.
+- Slug-collision disambiguation: notes with the same slug get a deterministic relative-path digest suffix.
 - Backlinks computed by walking `byId` + slugified-title maps.
 
 ### 2. Privacy filter — `src/build/privacy.ts` + `src/build/site.ts`
@@ -50,9 +50,9 @@ flowchart LR
 
 - `splitSections()` walks line-by-line, splitting on any `#`–`######` heading.
 - Hierarchical heading stack: an `h3` inside `h1 > h2 > ?` produces `heading_path = [note.title, h1, h2, h3]`. Consecutive duplicates (`[Title, Title]`) collapse.
-- `cleanText()` strips heading lines, fenced + inline code, markdown punctuation.
+- `cleanText()` normalizes spacing and preserves inline literals. The section splitter skips fenced examples before recognizing headings.
 - `forceSplit()` enforces `MAX_CHARS = 4000` per chunk to keep RAG retrieval crisp.
-- Stable `chunk_id`: `<doc_id>#<heading-slug>`. Reordering source sections does NOT change chunk ids. Collisions disambiguated with `-2`, `-3`.
+- Stable `chunk_id`: `<doc_id>#<heading-slug>`. Unique headings keep their ID across reordering. Duplicate sections and hard splits can change suffixes. Collisions disambiguated with `-2`, `-3`.
 - `content_hash` is a short SHA-256 of the chunk text — embedding caches survive unrelated edits.
 
 ### 5. Emit — `src/build/site.ts`
@@ -79,6 +79,8 @@ flowchart LR
 ### 6. Optional MCP runtime — `src/mcp/server.ts`
 
 - `agent-memory mcp --site ./site` runs an MCP server over stdio.
-- Loads `chunks.jsonl` + `manifest.json` once at startup.
-- Exposes four tools: `search_memory`, `get_note`, `list_recent`, `list_categories`.
-- No network calls. No state beyond the loaded bundle. Restart on rebuild (a watch mode is planned for 0.4).
+- `openBundle` loads `manifest.json` and `chunks.jsonl`, checks digests, counts and ownership, and indexes only current chunks. Subsequent calls recheck file signatures and never intentionally fall back to a stale cache on a failed read or changed audience.
+- `RecallIndex.recall` owns lexical matching, filters, tie-breaking, deduplication and whole-pack byte accounting for both CLI and MCP.
+- `verifyReceipt` rechecks selected citations against a per-generation chunk-ID index. It is not a signature verifier. Both `verify` and `verify_memory` use this code.
+- `--recall-only` exposes one tool. `--evidence-only` exposes recall and verification. Standard mode additionally exposes `search_memory`, `get_note`, `list_recent` and `list_categories`. [Contracts and limits](recall.md).
+- Publication preflight separately checks a local public-only inventory and source projection. This is a drift check, not authenticity or a human privacy review.

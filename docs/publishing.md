@@ -6,7 +6,8 @@ Agent Memory Site can generate public-friendly output, but memory vaults are oft
 
 ```bash
 agent-memory validate --source ./memory
-agent-memory build --source ./memory --out ./site --mode public
+agent-memory build --source ./memory --out ./site --mode public --strict-redact
+agent-memory publish-check --source ./memory --out ./site
 ```
 
 Then review:
@@ -41,6 +42,6 @@ trufflehog filesystem ./site
 - [ ] Public demo does not include private people, credentials, or personal history.
 - [ ] Repo has LICENSE, SECURITY, CONTRIBUTING, CI, and examples.
 
-## SEO checklist for public generated sites
+## What the gate checks
 
-Future versions should generate configurable social metadata, `sitemap.xml`, and `robots.txt`. Until then, publish with a wrapper site or README that includes the core keywords: AI agent memory, Obsidian, Markdown, semantic HTML, RAG, retrieval, JSONL, local-first.
+The check requires the source and the complete local **public** output from this version. It verifies the compiler's local inventory, public source projection, chunks digest, text patterns and visibility. Source changes, extra or missing files, private/redacted modes, invalid metadata and incomplete output can block it. A failure is a reason to inspect and rebuild, never to bypass the gate. Run this check before uploading, not against an already deployed site that may lack dotfiles. Generated files may still contain sensitive language not caught by patterns. Keep the human review step.

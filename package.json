@@ -1,19 +1,22 @@
 {
   "name": "agent-memory-site",
-  "version": "0.3.1",
+  "version": "0.4.0-rc.1",
   "description": "Compile your Markdown vault into a portable agent memory. One build, every agent: Claude, Codex, Cursor, MCP, llms.txt.",
   "type": "module",
   "bin": {
     "agent-memory": "dist/cli/index.js"
   },
   "scripts": {
-    "build": "tsc && node dist/cli/index.js build --source examples/sample-vault --out examples/sample-site --mode private --force",
-    "build:demo": "tsc && node dist/cli/index.js build --source examples/sample-vault --out examples/sample-site --mode public --force --base-url https://nikopastore.github.io/agent-memory-site",
-    "dev": "tsx src/cli/index.ts serve --out examples/sample-site --no-open",
+    "build": "tsc && node dist/cli/index.js build --source examples/sample-vault --out examples/sample-site --mode private",
+    "build:demo": "tsc && node dist/cli/index.js build --source examples/sample-vault --out examples/sample-site --mode public --base-url https://nikopastore.github.io/agent-memory-site",
+    "dev": "node --import tsx src/cli/index.ts serve --out examples/sample-site --no-open",
     "serve": "node dist/cli/index.js serve --out examples/sample-site --no-open",
-    "validate": "tsx src/cli/index.ts validate --source examples/sample-vault",
-    "publish-check": "tsx src/cli/index.ts publish-check --source examples/sample-vault --out examples/sample-site",
+    "validate": "node --import tsx src/cli/index.ts validate --source examples/sample-vault",
+    "publish-check": "node --import tsx src/cli/index.ts publish-check --source examples/sample-vault --out examples/sample-site",
+    "demo:recall": "tsc && node scripts/demo.mjs",
+    "evaluate": "tsc && node benchmarks/recall.mjs",
     "test": "vitest run",
+    "test:installed": "node scripts/smoke-installed.mjs",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write \"src/**/*.ts\" \"tests/**/*.ts\"",
     "format:check": "prettier --check \"src/**/*.ts\" \"tests/**/*.ts\"",
@@ -53,7 +56,6 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.29.0",
     "commander": "^12.1.0",
-    "gray-matter": "^4.0.3",
     "js-yaml": "^4.1.1",
     "marked": "^15.0.12",
     "open": "^10.2.0"
@@ -87,6 +89,10 @@
     "docs",
     "templates",
     "examples/sample-vault",
+    "examples/agent-client.mjs",
+    "scripts/demo.mjs",
+    "benchmarks/recall.mjs",
+    "benchmarks/alternatives.json",
     "agent-memory.config.json"
   ]
 }

@@ -8,3 +8,12 @@ examples/sample-site
 coverage
 .vitest
 *.tsbuildinfo
+
+# Local vault, compiled bundles and example receipts from the quick start.
+/memory/
+/site/
+/public-site/
+/answer.json
+/receipt.json
+/review/
+/agent-memory-site-*.tgz

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildSite } from '../src/build/site.js';
 import { assertPublishable } from '../src/build/publication.js';
 import { parseVault, parseVaultWithDetails } from '../src/ingest/markdown.js';
-import { assertDisjointDirectories } from '../src/build/safety.js';
+import { assertDisjointDirectories, assertSafeOutputDir } from '../src/build/safety.js';
 
 let root: string;
 let source: string;
@@ -39,6 +39,25 @@ function chunks() {
 }
 
 describe('privacy boundary', () => {
+  it('protects a home reached through a directory alias, even with --force', () => {
+    const parent = path.join(root, 'users');
+    const alias = path.join(root, 'alias');
+    const home = path.join(parent, 'profile');
+    fs.mkdirSync(home, { recursive: true });
+    fs.symlinkSync(parent, alias, process.platform === 'win32' ? 'junction' : 'dir');
+    const original = process.env.USERPROFILE;
+    try {
+      process.env.USERPROFILE = path.join(alias, 'profile');
+      for (const target of [home, path.join(alias, 'profile'), parent]) {
+        expect(() => assertSafeOutputDir(target, { force: true })).toThrow(/Refusing/);
+      }
+      expect(() => assertSafeOutputDir(path.join(alias, 'other'))).not.toThrow();
+    } finally {
+      if (original === undefined) delete process.env.USERPROFILE;
+      else process.env.USERPROFILE = original;
+    }
+  });
+
   it('uses only site provenance for non-private output and rejects unknown sensitivity', async () => {
     writeNote('projects/current.md', 'title: Current\nvisibility: public', 'The current policy.');
     writeNote(

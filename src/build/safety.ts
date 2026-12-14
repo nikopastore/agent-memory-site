@@ -9,7 +9,11 @@ function homeDirs(): string[] {
     process.env.USERPROFILE,
     process.env.HOMEDRIVE && process.env.HOMEPATH ? process.env.HOMEDRIVE + process.env.HOMEPATH : undefined,
   ];
-  return candidates.filter((x): x is string => typeof x === 'string' && x.length > 0).map((h) => path.resolve(h));
+  // The output is a physical path. Keep the configured spelling as well as
+  // its real location when a parent is an alias (e.g. /var on macOS).
+  return candidates
+    .filter((x): x is string => typeof x === 'string' && x.length > 0)
+    .flatMap((h) => [path.resolve(h), physicalPath(h)]);
 }
 
 function isInside(child: string, parent: string): boolean {
